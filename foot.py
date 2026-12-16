@@ -1,4 +1,5 @@
 """Tirs et tirs cadrés : face à face entre deux équipes (données ESPN, non officielles)."""
+from concurrent.futures import ThreadPoolExecutor
 from html import escape
 
 import pandas as pd
@@ -29,14 +30,16 @@ BASE = "https://site.api.espn.com/apis"
 
 st.set_page_config(page_title="La Lucarne", page_icon="⚽")
 st.markdown("""<style>
-.entete{background:repeating-linear-gradient(90deg,#0f5132 0 40px,#11603a 40px 80px);border-radius:22px;padding:22px;color:#fff;text-align:center;margin-bottom:14px}
+.entete{background:linear-gradient(120deg,#6a11cb,#ff2e93 55%,#ff8a00);box-shadow:0 8px 30px #ff2e9366;border-radius:22px;padding:22px;color:#fff;text-align:center;margin-bottom:14px}
 .titre{font-size:40px;font-weight:900;font-style:italic;letter-spacing:-1px}
-.titre span{color:#ffd23f}
-.duel{background:#0b1a14;border:2px solid #ffd23f;border-radius:22px;padding:16px;color:#fff;margin-bottom:12px}
+.titre span{color:#39ff88}
+.duel{background:linear-gradient(160deg,#1b1045,#082f49);border:2px solid #39ff88;box-shadow:0 0 22px #39ff8855;border-radius:22px;padding:16px;color:#fff;margin-bottom:12px}
 .clubs{display:flex;justify-content:space-between;align-items:center;text-align:center;font-weight:800}
 .clubs div{width:40%}
 .clubs img{width:64px;display:block;margin:0 auto 6px}
-.stat{text-align:center;font-size:13px;color:#b7d3c5;margin-top:14px}
+.sel{display:flex;justify-content:space-between;align-items:center;background:linear-gradient(90deg,#1b1045,#3b0764);border-left:6px solid #39ff88;border-radius:14px;padding:10px 14px;margin-bottom:8px;color:#fff}
+.sel b{font-size:22px;color:#39ff88}
+.stat{text-align:center;font-size:13px;color:#cbd5ff;margin-top:14px}
 .chiffres{display:flex;justify-content:space-between;font-size:22px;font-weight:900}
 .barre{display:flex;height:10px;gap:3px}
 .barre div{border-radius:5px}
@@ -140,6 +143,52 @@ def pression(ligue, equipe):
     return f"{rang}e, {pts} pts. {etat}"
 
 
+def forme(equipe):
+    try:
+        return matchs("toutes", equipe[1], nb, "tous")[0]
+    except Exception:
+        return None
+
+
+page = st.pills("Rubrique", ["⚔️ Duel", "🔥 Sélections du jour"], default="⚔️ Duel") or "⚔️ Duel"
+if page == "🔥 Sélections du jour":
+    choix = st.multiselect("Compétitions", list(LIGUES), default=list(LIGUES)[:4])
+    pct = st.slider("Taux de réussite minimum (%)", 50, 100, 80, 10)
+    nb = st.pills("Derniers matchs", [5, 10], default=5) or 5
+    if st.button("Générer les sélections", type="primary"):
+        jour = pd.Timestamp.now(tz="Europe/Paris").strftime("%Y%m%d")
+        trouve = False
+        for comp in choix:
+            try:
+                events = lire(f"{BASE}/site/v2/sports/soccer/{LIGUES[comp]}/scoreboard?dates={jour}").get("events", [])
+            except Exception:
+                st.warning(f"{comp} : ESPN n’a pas répondu.")
+                continue
+            for e in events:
+                clubs = [(c["team"]["displayName"], str(c["team"]["id"]))
+                         for c in e["competitions"][0]["competitors"]]
+                trouve = True
+                with st.spinner(e["name"]), ThreadPoolExecutor(max_workers=2) as pool:
+                    formes = list(pool.map(forme, clubs))
+                st.markdown(f"#### {e['name']}")
+                st.caption(comp)
+                for (nom, _), d in zip(clubs, formes):
+                    if d is None or len(d) < nb - 1:
+                        st.write(f"{nom} : pas assez de stats.")
+                        continue
+                    k = -(-pct * len(d) // 100)
+                    for libelle, col in [("tirs", "tirs_pour"), ("tirs cadrés", "cadres_pour")]:
+                        ligne = int(d[col].sort_values(ascending=False).iloc[k - 1])
+                        if ligne < 1:
+                            continue
+                        ok = int((d[col] >= ligne).sum())
+                        st.markdown(f'<div class="sel"><span>{escape(nom)}<br><small>{ok} matchs sur {len(d)}</small></span>'
+                                    f'<b>{ligne}+ {libelle}</b></div>', unsafe_allow_html=True)
+        if not trouve:
+            st.info("Aucun match aujourd’hui dans ces compétitions.")
+        st.caption("Des taux passés, pas des chances de gagner : l’adversaire et la composition comptent.")
+    st.stop()
+
 ligue = LIGUES[st.selectbox("Compétition", list(LIGUES))]
 try:
     liste = equipes(ligue)
@@ -187,8 +236,8 @@ for libelle, cle in [("Tirs tentés", "tirs_pour"), ("Tirs cadrés", "cadres_pou
     x, y = a[cle].mean(), b[cle].mean()
     part = 100 * x / (x + y) if x + y else 50
     carte += (f'<div class="stat">{libelle}</div><div class="chiffres"><span>{x:.1f}</span><span>{y:.1f}</span></div>'
-              f'<div class="barre"><div style="width:{part}%;background:#ffd23f"></div>'
-              f'<div style="width:{100 - part}%;background:#4cc9f0"></div></div>')
+              f'<div class="barre"><div style="width:{part}%;background:#39ff88"></div>'
+              f'<div style="width:{100 - part}%;background:#ff2e93"></div></div>')
 st.markdown(carte + "</div>", unsafe_allow_html=True)
 
 st.subheader("Estimation pour ce match")
