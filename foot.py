@@ -7,11 +7,23 @@ import streamlit as st
 
 LIGUES = {
     "Ligue des champions": "uefa.champions",
+    "Europa League": "uefa.europa",
+    "Conference League": "uefa.europa.conf",
+    "EFL Cup (Carabao)": "eng.league_cup",
+    "FA Cup": "eng.fa",
+    "Coupe de France": "fra.coupe_de_france",
+    "Copa del Rey": "esp.copa_del_rey",
+    "Coupe d’Italie": "ita.coppa_italia",
+    "Coupe d’Allemagne": "ger.dfb_pokal",
+    "King’s Cup (Arabie)": "ksa.kings.cup",
+    "Saudi Pro League": "ksa.1",
     "Ligue 1": "fra.1",
     "Premier League": "eng.1",
     "Liga": "esp.1",
     "Serie A": "ita.1",
     "Bundesliga": "ger.1",
+    "Liga Portugal": "por.1",
+    "Eredivisie": "ned.1",
 }
 BASE = "https://site.api.espn.com/apis"
 
@@ -58,16 +70,24 @@ def valeurs(stats):
 
 def matchs(ligue, equipe, nb, lieu):
     """Derniers matchs terminés : tirs de l'équipe, tirs concédés et tirs des joueurs."""
-    data = lire(f"{BASE}/site/v2/sports/soccer/{ligue}/teams/{equipe}/schedule")
+    events = []
+    for slug in (LIGUES.values() if ligue == "toutes" else [ligue]):
+        try:
+            data = lire(f"{BASE}/site/v2/sports/soccer/{slug}/teams/{equipe}/schedule")
+        except Exception:
+            if ligue != "toutes":
+                raise
+            continue
+        events += [(e["date"], slug, e) for e in data.get("events", [])]
     finis = []
-    for e in sorted(data.get("events", []), key=lambda e: e["date"], reverse=True):
+    for _, slug, e in sorted(events, key=lambda x: x[0], reverse=True):
         c = e["competitions"][0]
-        moi = next(x for x in c["competitors"] if str(x["team"]["id"]) == equipe)
-        if c["status"]["type"]["completed"] and lieu in ("tous", moi["homeAway"]):
-            finis.append(e["id"])
+        moi = next((x for x in c["competitors"] if str(x["team"]["id"]) == equipe), None)
+        if moi and c["status"]["type"]["completed"] and lieu in ("tous", moi["homeAway"]):
+            finis.append((slug, e["id"]))
     lignes, joueurs = [], []
-    for ev in finis[:nb]:
-        s = lire(f"{BASE}/site/v2/sports/soccer/{ligue}/summary?event={ev}")
+    for slug, ev in finis[:nb]:
+        s = lire(f"{BASE}/site/v2/sports/soccer/{slug}/summary?event={ev}")
         ligne = {}
         for t in s.get("boxscore", {}).get("teams", []):
             v = valeurs(t.get("statistics", []))
@@ -90,6 +110,10 @@ def matchs(ligue, equipe, nb, lieu):
 
 
 def pression(ligue, equipe):
+    coupes = ("eng.league_cup", "eng.fa", "fra.coupe_de_france", "esp.copa_del_rey",
+              "ita.coppa_italia", "ger.dfb_pokal", "ksa.kings.cup")
+    if ligue in coupes:
+        return "🔥 Sous pression : coupe à élimination, il faut se qualifier"
     data = lire(f"{BASE}/v2/sports/soccer/{ligue}/standings")
     table = []
     for e in data["children"][0]["standings"]["entries"]:
@@ -100,7 +124,7 @@ def pression(ligue, equipe):
     if not moi:
         return "Classement indisponible"
     rang, pts, _ = moi
-    if ligue == "uefa.champions":
+    if ligue.startswith("uefa."):
         zones = [(8, "la qualification directe (top 8)"), (24, "les barrages (top 24)")]
     else:
         zones = [(1, "la première place"), (4, "le top 4"), (len(table) - 3, "le maintien")]
@@ -125,6 +149,8 @@ except Exception as e:
 
 nom_a = st.selectbox("Équipe à domicile", sorted(liste), index=None)
 nom_b = st.selectbox("Équipe à l'extérieur", sorted(liste), index=None)
+source = st.pills("Stats sur", ["Toutes compétitions", "Celle choisie"],
+                  default="Toutes compétitions") or "Toutes compétitions"
 nb = st.pills("Derniers matchs", [5, 10], default=5) or 5
 filtre = st.toggle("Domicile seulement pour l'une, extérieur pour l'autre")
 
@@ -134,8 +160,9 @@ if not nom_a or not nom_b or nom_a == nom_b:
 
 try:
     with st.spinner("Analyse des matchs…"):
-        a, ja = matchs(ligue, liste[nom_a], nb, "home" if filtre else "tous")
-        b, jb = matchs(ligue, liste[nom_b], nb, "away" if filtre else "tous")
+        stats_sur = "toutes" if source == "Toutes compétitions" else ligue
+        a, ja = matchs(stats_sur, liste[nom_a], nb, "home" if filtre else "tous")
+        b, jb = matchs(stats_sur, liste[nom_b], nb, "away" if filtre else "tous")
 except Exception as e:
     st.error(f"Données indisponibles : {e}")
     st.stop()
@@ -148,7 +175,7 @@ for nom in (nom_a, nom_b):
         st.write(f"**{nom}** : classement indisponible")
 
 if a.empty or b.empty:
-    st.warning("Pas assez de matchs avec des stats dans cette compétition.")
+    st.warning("ESPN n’a pas de stats de tirs pour ces matchs.")
     st.stop()
 
 images = logos(ligue)
