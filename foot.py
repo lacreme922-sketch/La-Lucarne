@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from html import escape
 
+import itertools
 import math
 
 import pandas as pd
@@ -236,6 +237,43 @@ def charger(comps):
     return res
 
 
+MARGE = 0.93  # les bookmakers retirent environ 7 % : cote estimée = 0,93 / probabilité
+
+
+def legs_match(g):
+    """Paris possibles dans un match : (libellé, probabilité, cote, groupe)."""
+    legs = []
+    noms = {"Victoire domicile": f"{g['dom']} gagne", "Victoire extérieur": f"{g['ext']} gagne", "Match nul": "Match nul",
+            "Domicile ou nul": f"{g['dom']} ne perd pas", "Extérieur ou nul": f"{g['ext']} ne perd pas"}
+    for k, p in g["p"].items():
+        c = g["cotes"].get(k) or max(1.03, MARGE / p)
+        if k in noms:
+            legs.append((noms[k], p, c, "res"))
+        else:
+            legs.append((k, p, c, "buts"))
+    for df, nom, groupe in ((g["a"], g["dom"], "sa"), (g["b"], g["ext"], "sb")):
+        v = df["cadres_pour"]
+        for ligne in (2.5, 3.5, 4.5, 5.5, 6.5):
+            p = ((v > ligne).sum() + 1) / (len(v) + 2)
+            legs.append((f"{nom} plus de {ligne:g} tirs cadrés", p, max(1.03, MARGE / p), groupe))
+    return legs
+
+
+def combine_a_2(legs, minimum=2.0):
+    """Meilleure combinaison de 2 à 3 paris compatibles dont la cote atteint le minimum."""
+    top = sorted((l for l in legs if l[2] >= 1.10), key=lambda x: -x[1])[:14]
+    meilleur = None
+    for n in (2, 3):
+        for combo in itertools.combinations(top, n):
+            if len({c[3] for c in combo}) < n:
+                continue
+            cote = math.prod(c[2] for c in combo)
+            proba = math.prod(c[1] for c in combo)
+            if cote >= minimum and (meilleur is None or proba > meilleur[0]):
+                meilleur = (proba, cote, combo)
+    return meilleur
+
+
 def carte_pari(titre, pari, p, detail):
     st.markdown(f'<div class="duel"><div class="stat">{escape(titre)}</div><div class="chiffres"><span>{escape(pari)}</span><span>{p:.0%}</span></div>'
                 f'<div class="terrain"><i style="left:{p * 100:.0f}%"></i></div><div class="stat">{escape(detail)}</div></div>',
@@ -276,6 +314,24 @@ if page == "💰 Montantes":
                     t = t[t["Matchs"] >= 2].sort_values(["But", "Cadrés"], ascending=False).head(3)
                     for joueur, r in t.iterrows():
                         carte_pari(f"Buteur probable · {nom}", joueur, r["But"], f"A marqué dans {r['But']:.0%} de ses {int(r['Matchs'])} derniers matchs · {r['Cadrés']:.1f} tir cadré par match")
+        elif mode == "Montante cote 2+":
+            total, cote_tot, n = 1.0, 1.0, 0
+            for g in jeux:
+                m = combine_a_2(legs_match(g))
+                if not m:
+                    continue
+                proba, cote, combo = m
+                total *= proba
+                cote_tot *= cote
+                n += 1
+                lignes = "".join(f'<div class="stat">▸ {escape(c[0])} · cote {c[2]:.2f}</div>' for c in combo)
+                st.markdown(f'<div class="duel"><div class="stat">{escape(g["dom"])} - {escape(g["ext"])} · {escape(g["comp"])}</div>'
+                            f'<div class="chiffres"><span>Cote {cote:.2f}</span><span>{proba:.0%}</span></div>{lignes}'
+                            f'<div class="terrain"><i style="left:{proba * 100:.0f}%"></i></div></div>', unsafe_allow_html=True)
+            if n:
+                st.write(f"**Les {n} matchs ensemble** : cote {cote_tot:.1f}, chances estimées {total:.1%}.")
+            st.caption("Cotes estimées (probabilité moins la marge du bookmaker), sauf les victoires/nuls quand ESPN fournit la vraie cote. "
+                       "Les paris d'un même match sont liés : le calcul des chances est approximatif.")
         else:
             picks = []
             minimum = 2.0 if mode == "Montante cote 2+" else 1.5
