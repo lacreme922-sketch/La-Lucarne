@@ -32,21 +32,34 @@ BASE = "https://site.api.espn.com/apis"
 
 st.set_page_config(page_title="La Lucarne", page_icon="⚽")
 st.markdown("""<style>
-.entete{background:linear-gradient(120deg,#6a11cb,#ff2e93 55%,#ff8a00);box-shadow:0 8px 30px #ff2e9366;border-radius:22px;padding:22px;color:#fff;text-align:center;margin-bottom:14px}
-.titre{font-size:40px;font-weight:900;font-style:italic;letter-spacing:-1px}
-.titre span{color:#39ff88}
-.duel{background:linear-gradient(160deg,#1b1045,#082f49);border:2px solid #39ff88;box-shadow:0 0 22px #39ff8855;border-radius:22px;padding:16px;color:#fff;margin-bottom:12px}
-.clubs{display:flex;justify-content:space-between;align-items:center;text-align:center;font-weight:800}
-.clubs div{width:40%}
-.clubs img{width:64px;display:block;margin:0 auto 6px}
-.sel{display:flex;justify-content:space-between;align-items:center;background:linear-gradient(90deg,#1b1045,#3b0764);border-left:6px solid #39ff88;border-radius:14px;padding:10px 14px;margin-bottom:8px;color:#fff}
-.sel b{font-size:22px;color:#39ff88}
-.stat{text-align:center;font-size:13px;color:#cbd5ff;margin-top:14px}
-.chiffres{display:flex;justify-content:space-between;font-size:22px;font-weight:900}
-.barre{display:flex;height:10px;gap:3px}
-.barre div{border-radius:5px}
+@import url('https://fonts.googleapis.com/css2?family=DotGothic16&family=Barlow+Condensed:wght@600;800&display=swap');
+.stApp{background:#05080a;background-image:radial-gradient(circle at 50% 120px,transparent 0 60px,#ffffff10 61px 63px,transparent 64px),linear-gradient(#ffffff0a 1px,transparent 1px);background-size:auto,100% 90px;color:#f1f1e8}
+header[data-testid="stHeader"]{background:transparent}
+.stApp p,.stApp label,.stApp summary{color:#f1f1e8;font-family:'Barlow Condensed',sans-serif;font-size:19px;font-weight:600}
+.stApp h3,.stApp h4{font-family:'DotGothic16',monospace;color:#ffb000;letter-spacing:1px}
+.entete{overflow:hidden;white-space:nowrap;border:2px solid #ffb000;border-radius:8px;background:#0a0d10;padding:10px 0;margin-bottom:6px;box-shadow:0 0 24px #ffb00033}
+.entete span{display:inline-block;padding-left:100%;font:22px 'DotGothic16',monospace;color:#ffb000;text-shadow:0 0 10px #ffb000;animation:defile 22s linear infinite}
+@keyframes defile{to{transform:translateX(-100%)}}
+.titre{text-align:center;font:800 54px 'Barlow Condensed',sans-serif;letter-spacing:6px;margin:6px 0 14px}
+.titre b{color:#ffb000;text-shadow:0 0 18px #ffb00099}
+.duel{position:relative;background:#0a0d10;background-image:radial-gradient(#ffb00018 1.2px,transparent 1.4px);background-size:7px 7px;border:2px solid #3a2c00;border-radius:10px;padding:16px;color:#ffb000;margin-bottom:12px;font-family:'DotGothic16',monospace;box-shadow:inset 0 0 30px #000,0 0 18px #ffb00022}
+.clubs{display:flex;justify-content:space-between;align-items:center;text-align:center;font-weight:800;color:#ffb000;text-shadow:0 0 8px #ffb00088}
+.clubs div{width:40%}.clubs img{width:60px;display:block;margin:0 auto 6px;filter:drop-shadow(0 0 6px #fff4)}
+.stat{text-align:center;font-size:14px;color:#c89400;margin-top:12px}
+.chiffres{display:flex;justify-content:space-between;font-size:26px;text-shadow:0 0 10px #ffb000}
+.barre{display:flex;height:8px;gap:3px;margin-top:4px}.barre div{border-radius:2px}
+.terrain{position:relative;height:46px;margin:12px 0 4px;border-radius:8px;background:repeating-linear-gradient(90deg,#0d5a2b 0 36px,#10672f 36px 72px);border:2px solid #e9e9e0}
+.terrain::before{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:2px solid #e9e9e0}
+.terrain::after{content:"";position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-11px;border:2px solid #e9e9e0;border-radius:50%}
+.terrain i{position:absolute;top:50%;width:20px;height:20px;margin:-10px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#bbb);box-shadow:0 0 14px #fff;transition:left .6s;z-index:2}
+.buts{display:flex;justify-content:space-between;font-size:13px;color:#c89400}
+.sel{display:flex;justify-content:space-between;align-items:center;background:#0a0d10;border-left:6px solid #ffb000;border-radius:6px;padding:10px 14px;margin-bottom:8px;color:#f1f1e8;font-family:'Barlow Condensed',sans-serif;font-size:19px}
+.sel b{font:22px 'DotGothic16',monospace;color:#ffb000;text-shadow:0 0 8px #ffb000}
+.stButton button{background:#ffb000;color:#000;border:0;border-radius:6px;font-weight:800;box-shadow:0 0 20px #ffb00066}
+.stButton button p{color:#000}
 </style>
-<div class="entete"><div class="titre">La <span>Lucarne</span> ⚽</div>Le duel avant le coup d’envoi</div>""", unsafe_allow_html=True)
+<div class="entete"><span>LA LUCARNE · CHAQUE MATCH PASSÉ AU CRIBLE · TIRS · BUTS · COTES · VALEUR · ESTIMATION, PAS GARANTIE · </span></div>
+<div class="titre">LA <b>LUCARNE</b></div>""", unsafe_allow_html=True)
 
 
 @st.cache_data(ttl=3600, show_spinner=False)
@@ -100,7 +113,9 @@ def matchs(ligue, equipe, nb, lieu):
             if "totalShots" in v and "shotsOnTarget" in v:
                 ligne[f"tirs_{suffixe}"] = float(v["totalShots"])
                 ligne[f"cadres_{suffixe}"] = float(v["shotsOnTarget"])
-        if len(ligne) == 4:
+                if "totalGoals" in v:
+                    ligne[f"buts_{suffixe}"] = float(v["totalGoals"])
+        if len(ligne) >= 4:
             lignes.append(ligne)
         for r in s.get("rosters", []):
             if str(r["team"]["id"]) != equipe:
@@ -164,6 +179,9 @@ def probas(a, b):
     """Probabilités estimées à partir des tirs cadrés (loi de Poisson, estimation simple)."""
     la = 0.32 * (a["cadres_pour"].mean() + b["cadres_contre"].mean()) / 2 * 1.1
     lb = 0.32 * (b["cadres_pour"].mean() + a["cadres_contre"].mean()) / 2 * 0.95
+    if all(c in a and c in b for c in ("buts_pour", "buts_contre")) and a["buts_pour"].notna().all() and b["buts_pour"].notna().all():
+        la = 0.5 * la + 0.5 * (a["buts_pour"].mean() + b["buts_contre"].mean()) / 2 * 1.1
+        lb = 0.5 * lb + 0.5 * (b["buts_pour"].mean() + a["buts_contre"].mean()) / 2 * 0.95
     pa = [math.exp(-la) * la ** k / math.factorial(k) for k in range(9)]
     pb = [math.exp(-lb) * lb ** k / math.factorial(k) for k in range(9)]
     r = dict.fromkeys(["1", "N", "2", "+1,5", "+2,5"], 0.0)
@@ -180,6 +198,14 @@ def probas(a, b):
             "Plus de 1,5 buts": r["+1,5"], "Plus de 2,5 buts": r["+2,5"], "Moins de 2,5 buts": 1 - r["+2,5"]}, la, lb
 
 
+def dec(ml):
+    try:
+        ml = 100.0 if str(ml).upper() == "EVEN" else float(ml)
+    except (TypeError, ValueError):
+        return None
+    return round(1 + ml / 100, 2) if ml > 0 else round(1 + 100 / abs(ml), 2)
+
+
 def charger(comps):
     jour = pd.Timestamp.now(tz="Europe/Paris").strftime("%Y%m%d")
     liste = []
@@ -192,21 +218,27 @@ def charger(comps):
             c = e["competitions"][0]["competitors"]
             dom = next(x for x in c if x["homeAway"] == "home")["team"]
             ext = next(x for x in c if x["homeAway"] == "away")["team"]
-            liste.append((comp, (dom["displayName"], str(dom["id"])), (ext["displayName"], str(ext["id"]))))
+            o = (e["competitions"][0].get("odds") or [{}])[0]
+            cotes = {}
+            for cle, nom in (("homeTeamOdds", "Victoire domicile"), ("awayTeamOdds", "Victoire extérieur"), ("drawOdds", "Match nul")):
+                v = dec((o.get(cle) or {}).get("moneyLine"))
+                if v:
+                    cotes[nom] = v
+            liste.append((comp, (dom["displayName"], str(dom["id"])), (ext["displayName"], str(ext["id"])), cotes))
     with ThreadPoolExecutor(max_workers=4) as pool:
-        formes = list(pool.map(forme2, [x for _, d, e in liste for x in (d, e)]))
+        formes = list(pool.map(forme2, [x for _, d, e, _c in liste for x in (d, e)]))
     res = []
-    for i, (comp, d, e) in enumerate(liste):
+    for i, (comp, d, e, cotes) in enumerate(liste):
         (a, ja), (b, jb) = formes[2 * i], formes[2 * i + 1]
         if a is not None and b is not None and len(a) >= 3 and len(b) >= 3:
             p, la, lb = probas(a, b)
-            res.append({"comp": comp, "dom": d[0], "ext": e[0], "p": p, "la": la, "lb": lb, "a": a, "b": b, "ja": ja, "jb": jb})
+            res.append({"comp": comp, "dom": d[0], "ext": e[0], "p": p, "cotes": cotes, "la": la, "lb": lb, "a": a, "b": b, "ja": ja, "jb": jb})
     return res
 
 
 def carte_pari(titre, pari, p, detail):
     st.markdown(f'<div class="duel"><div class="stat">{escape(titre)}</div><div class="chiffres"><span>{escape(pari)}</span><span>{p:.0%}</span></div>'
-                f'<div class="barre"><div style="width:{p:.0%};background:#39ff88"></div></div><div class="stat">{escape(detail)}</div></div>',
+                f'<div class="terrain"><i style="left:{p * 100:.0f}%"></i></div><div class="stat">{escape(detail)}</div></div>',
                 unsafe_allow_html=True)
 
 
@@ -226,6 +258,12 @@ if page == "💰 Montantes":
                 p = g["p"]
                 st.markdown(f"#### {g['dom']} - {g['ext']}")
                 st.caption(g["comp"])
+                pos = (p["Victoire domicile"] + 0.5 * p["Match nul"]) * 100
+                st.markdown(f'<div class="terrain"><i style="left:{pos:.0f}%"></i></div><div class="buts"><span>But de {escape(g["dom"])}</span><span>But de {escape(g["ext"])}</span></div>', unsafe_allow_html=True)
+                if g["cotes"]:
+                    st.write("**Bookmaker** : " + " · ".join(f"{k.replace('Victoire ', '')} {c:.2f} (modèle {p[k]:.0%})" for k, c in g["cotes"].items()))
+                else:
+                    st.caption("Cotes du bookmaker non fournies par ESPN pour ce match.")
                 c1, c2, c3 = st.columns(3)
                 c1.metric("Victoire " + g["dom"][:10], f"{p['Victoire domicile']:.0%}")
                 c2.metric("Nul", f"{p['Match nul']:.0%}")
@@ -240,22 +278,28 @@ if page == "💰 Montantes":
                         carte_pari(f"Buteur probable · {nom}", joueur, r["But"], f"A marqué dans {r['But']:.0%} de ses {int(r['Matchs'])} derniers matchs · {r['Cadrés']:.1f} tir cadré par match")
         else:
             picks = []
+            minimum = 2.0 if mode == "Montante cote 2+" else 1.5
             for g in jeux:
-                minimum = 2.0 if mode == "Montante cote 2+" else 1.5
-                options = [(p, k) for k, p in g["p"].items() if 1 / p >= minimum]
+                options = []
+                for k, p in g["p"].items():
+                    c = g["cotes"].get(k) or 1 / p
+                    if c >= minimum:
+                        options.append((p, k, c))
                 if options:
-                    p, k = max(options)
-                    picks.append((p, k, g))
+                    p, k, c = max(options)
+                    picks.append((p, k, g, c))
             picks.sort(key=lambda x: -x[0])
             total, cote, gardes = 1.0, 1.0, []
-            for p, k, g in picks:
-                gardes.append((p, k, g))
+            for p, k, g, c in picks:
+                gardes.append((p, k, g, c))
                 total *= p
-                cote *= 1 / p
-            for p, k, g in gardes:
-                carte_pari(f"{g['dom']} - {g['ext']} · {g['comp']}", k, p, f"Cote estimée {1 / p:.2f} (minimum demandé : {2.0 if mode == 'Montante cote 2+' else 1.5:g})")
+                cote *= c
+            for p, k, g, c in gardes:
+                reel = k in g["cotes"]
+                valeur = " · VALEUR (le modèle voit plus de chances que le bookmaker)" if reel and p * c > 1.05 else ""
+                carte_pari(f"{g['dom']} - {g['ext']} · {g['comp']}", k, p, f"Cote {c:.2f} ({'bookmaker' if reel else 'estimée'}){valeur}")
             if gardes:
-                st.write(f"**Combiné de {len(gardes)} pari(s)** : cote estimée {cote:.2f}, chances estimées {total:.0%}.")
+                st.write(f"**Combiné de {len(gardes)} pari(s)** : cote {cote:.2f}, chances estimées {total:.0%}.")
             else:
                 st.info("Aucun pari ne correspond à ces critères aujourd'hui.")
         st.warning("Estimation simple basée sur les tirs cadrés récents : elle ignore les blessés, les suspensions et les enjeux. Ne mise que ce que tu peux perdre.")
