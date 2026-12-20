@@ -2,6 +2,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from html import escape
 
+import math
+
 import pandas as pd
 import requests
 import streamlit as st
@@ -108,7 +110,8 @@ def matchs(ligue, equipe, nb, lieu):
                     v = valeurs(p.get("stats", []))
                     joueurs.append({"Joueur": p["athlete"]["displayName"],
                                     "tirs": float(v.get("totalShots", 0)),
-                                    "cadres": float(v.get("shotsOnTarget", 0))})
+                                    "cadres": float(v.get("shotsOnTarget", 0)),
+                                    "buts": float(v.get("totalGoals", 0))})
     return pd.DataFrame(lignes), pd.DataFrame(joueurs)
 
 
@@ -150,7 +153,116 @@ def forme(equipe):
         return None
 
 
-page = st.pills("Rubrique", ["⚔️ Duel", "🔥 Sélections du jour"], default="⚔️ Duel") or "⚔️ Duel"
+def forme2(equipe):
+    try:
+        return matchs("toutes", equipe[1], 5, "tous")
+    except Exception:
+        return None, None
+
+
+def probas(a, b):
+    """Probabilités estimées à partir des tirs cadrés (loi de Poisson, estimation simple)."""
+    la = 0.32 * (a["cadres_pour"].mean() + b["cadres_contre"].mean()) / 2 * 1.1
+    lb = 0.32 * (b["cadres_pour"].mean() + a["cadres_contre"].mean()) / 2 * 0.95
+    pa = [math.exp(-la) * la ** k / math.factorial(k) for k in range(9)]
+    pb = [math.exp(-lb) * lb ** k / math.factorial(k) for k in range(9)]
+    r = dict.fromkeys(["1", "N", "2", "+1,5", "+2,5"], 0.0)
+    for i in range(9):
+        for j in range(9):
+            p = pa[i] * pb[j]
+            r["1" if i > j else "N" if i == j else "2"] += p
+            r["+1,5"] += p * (i + j >= 2)
+            r["+2,5"] += p * (i + j >= 3)
+    t = r["1"] + r["N"] + r["2"]
+    r = {k: v / t for k, v in r.items()}
+    return {"Victoire domicile": r["1"], "Match nul": r["N"], "Victoire extérieur": r["2"],
+            "Domicile ou nul": r["1"] + r["N"], "Extérieur ou nul": r["2"] + r["N"],
+            "Plus de 1,5 buts": r["+1,5"], "Plus de 2,5 buts": r["+2,5"], "Moins de 2,5 buts": 1 - r["+2,5"]}, la, lb
+
+
+def charger(comps):
+    jour = pd.Timestamp.now(tz="Europe/Paris").strftime("%Y%m%d")
+    liste = []
+    for comp in comps:
+        try:
+            events = lire(f"{BASE}/site/v2/sports/soccer/{LIGUES[comp]}/scoreboard?dates={jour}").get("events", [])
+        except Exception:
+            continue
+        for e in events:
+            c = e["competitions"][0]["competitors"]
+            dom = next(x for x in c if x["homeAway"] == "home")["team"]
+            ext = next(x for x in c if x["homeAway"] == "away")["team"]
+            liste.append((comp, (dom["displayName"], str(dom["id"])), (ext["displayName"], str(ext["id"]))))
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        formes = list(pool.map(forme2, [x for _, d, e in liste for x in (d, e)]))
+    res = []
+    for i, (comp, d, e) in enumerate(liste):
+        (a, ja), (b, jb) = formes[2 * i], formes[2 * i + 1]
+        if a is not None and b is not None and len(a) >= 3 and len(b) >= 3:
+            p, la, lb = probas(a, b)
+            res.append({"comp": comp, "dom": d[0], "ext": e[0], "p": p, "la": la, "lb": lb, "a": a, "b": b, "ja": ja, "jb": jb})
+    return res
+
+
+def carte_pari(titre, pari, p, detail):
+    st.markdown(f'<div class="duel"><div class="stat">{escape(titre)}</div><div class="chiffres"><span>{escape(pari)}</span><span>{p:.0%}</span></div>'
+                f'<div class="barre"><div style="width:{p:.0%};background:#39ff88"></div></div><div class="stat">{escape(detail)}</div></div>',
+                unsafe_allow_html=True)
+
+
+page = st.pills("Rubrique", ["⚔️ Duel", "🔥 Sélections du jour", "💰 Montantes"], default="⚔️ Duel") or "⚔️ Duel"
+if page == "💰 Montantes":
+    mode = st.pills("Choix", ["Montante cote 2+", "Cote 1,5 par match", "Analyse d'un match"], default="Montante cote 2+") or "Montante cote 2+"
+    comps = st.multiselect("Compétitions", list(LIGUES), default=list(LIGUES)[:4], key="mc")
+    st.caption("Les cotes sont estimées par le modèle (1 divisé par la probabilité) : compare avec celles de ton bookmaker.")
+    if st.button("Analyser les matchs du jour", type="primary"):
+        with st.spinner("Analyse en cours…"):
+            jeux = charger(comps)
+        if not jeux:
+            st.info("Aucun match exploitable aujourd'hui dans ces compétitions.")
+            st.stop()
+        if mode == "Analyse d'un match":
+            for g in jeux:
+                p = g["p"]
+                st.markdown(f"#### {g['dom']} - {g['ext']}")
+                st.caption(g["comp"])
+                c1, c2, c3 = st.columns(3)
+                c1.metric("Victoire " + g["dom"][:10], f"{p['Victoire domicile']:.0%}")
+                c2.metric("Nul", f"{p['Match nul']:.0%}")
+                c3.metric("Victoire " + g["ext"][:10], f"{p['Victoire extérieur']:.0%}")
+                st.write(f"**Tirs cadrés attendus** : {g['dom']} {g['a']['cadres_pour'].mean():.1f}, {g['ext']} {g['b']['cadres_pour'].mean():.1f}")
+                for nom, j in ((g["dom"], g["ja"]), (g["ext"], g["jb"])):
+                    if j is None or j.empty:
+                        continue
+                    t = j.assign(but=j["buts"] >= 1).groupby("Joueur").agg(Matchs=("tirs", "size"), But=("but", "mean"), Cadrés=("cadres", "mean"))
+                    t = t[t["Matchs"] >= 2].sort_values(["But", "Cadrés"], ascending=False).head(3)
+                    for joueur, r in t.iterrows():
+                        carte_pari(f"Buteur probable · {nom}", joueur, r["But"], f"A marqué dans {r['But']:.0%} de ses {int(r['Matchs'])} derniers matchs · {r['Cadrés']:.1f} tir cadré par match")
+        else:
+            picks = []
+            for g in jeux:
+                options = [(p, k) for k, p in g["p"].items() if mode == "Montante cote 2+" or 1 / p >= 1.5]
+                if mode == "Montante cote 2+":
+                    options = [(p, k) for p, k in options if p >= 0.5]
+                if options:
+                    p, k = max(options)
+                    picks.append((p, k, g))
+            picks.sort(key=lambda x: -x[0])
+            total, cote, gardes = 1.0, 1.0, []
+            for p, k, g in picks:
+                gardes.append((p, k, g))
+                total *= p
+                cote *= 1 / p
+                if mode == "Montante cote 2+" and cote >= 2:
+                    break
+            for p, k, g in gardes:
+                carte_pari(f"{g['dom']} - {g['ext']} · {g['comp']}", k, p, f"Cote estimée {1 / p:.2f}")
+            if gardes:
+                st.write(f"**Combiné de {len(gardes)} pari(s)** : cote estimée {cote:.2f}, chances estimées {total:.0%}.")
+            else:
+                st.info("Aucun pari ne correspond à ces critères aujourd'hui.")
+        st.warning("Estimation simple basée sur les tirs cadrés récents : elle ignore les blessés, les suspensions et les enjeux. Ne mise que ce que tu peux perdre.")
+    st.stop()
 if page == "🔥 Sélections du jour":
     choix = st.multiselect("Compétitions", list(LIGUES), default=list(LIGUES)[:4])
     pct = st.slider("Taux de réussite minimum (%)", 50, 100, 80, 10)
