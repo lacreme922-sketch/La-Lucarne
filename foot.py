@@ -241,9 +241,8 @@ if page == "💰 Montantes":
         else:
             picks = []
             for g in jeux:
-                options = [(p, k) for k, p in g["p"].items() if mode == "Montante cote 2+" or 1 / p >= 1.5]
-                if mode == "Montante cote 2+":
-                    options = [(p, k) for p, k in options if p >= 0.5]
+                minimum = 2.0 if mode == "Montante cote 2+" else 1.5
+                options = [(p, k) for k, p in g["p"].items() if 1 / p >= minimum]
                 if options:
                     p, k = max(options)
                     picks.append((p, k, g))
@@ -253,10 +252,8 @@ if page == "💰 Montantes":
                 gardes.append((p, k, g))
                 total *= p
                 cote *= 1 / p
-                if mode == "Montante cote 2+" and cote >= 2:
-                    break
             for p, k, g in gardes:
-                carte_pari(f"{g['dom']} - {g['ext']} · {g['comp']}", k, p, f"Cote estimée {1 / p:.2f}")
+                carte_pari(f"{g['dom']} - {g['ext']} · {g['comp']}", k, p, f"Cote estimée {1 / p:.2f} (minimum demandé : {2.0 if mode == 'Montante cote 2+' else 1.5:g})")
             if gardes:
                 st.write(f"**Combiné de {len(gardes)} pari(s)** : cote estimée {cote:.2f}, chances estimées {total:.0%}.")
             else:
